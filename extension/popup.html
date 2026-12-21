@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Media Downloader</title>
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="platforms.js"></script>
+  <script defer src="popup.js"></script>
+</head>
+<body>
+<header>
+  <img src="logo.svg" width="56" height="56" alt="">
+  <div>
+    <h1>MEDIA DOWNLOADER</h1>
+    <div class="browsers">
+      <span><svg viewBox="0 0 24 24"><path d="M22.6 16A11.5 11.5 0 0 1 1 15c0-5.4 6-9.1 10.9-6.4-7.3 1.7-3 12.2 10.7 7.4ZM.8 12A11.6 11.6 0 0 1 23 8.1C27 19 11 17.6 11 12.8c2.6.7 5-1.6 3-4C11.5 5.5 4 5.2.8 12Z"/></svg>Edge</span>
+      <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M3 5A11.5 11.5 0 0 1 22 6H12A6 6 0 0 0 6.3 10ZM22.7 7.6A11.5 11.5 0 0 1 11.9 23.5l5.2-9A6 6 0 0 0 16 7.6ZM10.1 23.3A11.5 11.5 0 0 1 2 6.5L7 15a6 6 0 0 0 6.6 2.8Z"/></svg>Chrome</span>
+      <span><svg viewBox="0 0 24 24"><path d="M19 2c.6 1.6 1 3 .6 4.3C18.6 4 15.4 1 12.2.3c1.2 1.8-2.9 3.6-.7 7.6 2.8-.3 5.4 1.4 5.6 4.1C16 10.1 14.3 9.4 13 9.7c3.1 1.1 3.4 5.3.6 6.7-2.9 1.6-6-.5-6.3-2.7 1.7 1.4 3.9 1.1 4.9-.7-1.7.9-3-1.2-5.4-1.2-.1-1 .8-2.4 2.6-2.5L7 7.7C6.9 6.2 7.4 5 8 4.4 6.1 4.8 5 5.9 4.6 6.6L3 4.9C-7 24.9 20.4 30 23 14c.8-5-1.5-9-4-12Z"/></svg>Firefox</span>
+    </div>
+  </div>
+</header>
+<main>
+  <form id="form">
+    <input type="text" id="url" placeholder="Pega el enlace del vídeo o audio…" maxlength="2048" aria-label="Enlace del vídeo o audio" autocomplete="off" spellcheck="false" autofocus>
+    <button id="clear" type="button" aria-label="Borrar enlace" hidden>×</button>
+    <button id="fetch" type="submit">Analizar</button>
+  </form>
+  <section>
+    <h2>Plataformas compatibles</h2>
+    <div id="sites">
+      <div data-site="YouTube"><svg viewBox="0 0 32 32"><rect x="1" y="5.5" width="30" height="21" rx="6"/><path fill="white" d="M13 11.4 21.5 16 13 20.6Z"/></svg>YouTube</div>
+      <div data-site="TikTok"><svg viewBox="0 0 32 32"><path d="M17 1h5a8 8 0 0 0 8 8v5a13 13 0 0 1-8-2.6v10a9.5 9.5 0 1 1-11-9.4v5.4a4.3 4.3 0 1 0 6 4Z"/></svg>TikTok</div>
+      <div data-site="Instagram"><svg viewBox="0 0 32 32"><g stroke="currentColor" stroke-width="3" fill="none"><rect x="3" y="3" width="26" height="26" rx="7.6"/><circle cx="16" cy="16" r="6.2"/></g><circle cx="23.7" cy="8.5" r="1.9"/></svg>Instagram</div>
+      <div data-site="Shorts"><svg viewBox="0 0 32 32"><path d="M18 1.5A6.8 6.8 0 0 1 24.2 13L21 14.7c7.1 2.4 7.7 10 .9 13L14 31A6.8 6.8 0 0 1 7.8 19L11 17.3c-7.1-2.4-7.7-10-.9-13Z"/><path fill="white" d="M13 11.5 21 16 13 20.5Z"/></svg>Shorts</div>
+      <div data-site="X"><svg viewBox="0 0 32 32"><path fill-rule="evenodd" d="M2 3h8.7l6.6 8.8L25 3h4L19 14.2 30 29h-8.7l-7.2-9.6L5.6 29H1.8l10.5-12ZM7.3 5.5 22.6 26.6h2.2L9.5 5.5Z"/></svg>X / Twitter</div>
+    </div>
+  </section>
+  <section>
+    <h2>Formato y calidad</h2>
+    <div class="switch" role="group" aria-label="Formato">
+      <button id="mp4" aria-pressed="true"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2 3h20v18H2ZM4 5v2h2V5Zm0 4v2h2V9Zm0 4v2h2v-2Zm0 4v2h2v-2ZM18 5v2h2V5Zm0 4v2h2V9Zm0 4v2h2v-2Zm0 4v2h2v-2ZM10 8v8l6-4Z"/></svg>Vídeo MP4</button>
+      <button id="mp3" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 5 22 2v14c0 5-8 6-8 1.5 0-2.2 2.9-3.9 5.5-3.4V7l-8 1.8V19c0 5-8 6-8 1.4C3.5 18 6 16.7 9 17Z"/></svg>Audio MP3</button>
+    </div>
+    <div id="quality" role="group" aria-label="Calidad máxima"></div>
+    <label class="save-choice" title="Si está desmarcada, el navegador decide dónde guardar.">
+      <input type="checkbox" id="ask"> Mostrar siempre «Guardar como…»
+    </label>
+  </section>
+  <div id="feedback" role="status" aria-live="polite">
+    <div class="line"><span id="message"></span><span id="percent"></span><button id="cancel" hidden>Cancelar</button></div>
+    <progress max="100" value="0" aria-label="Progreso de la fase actual"></progress>
+  </div>
+  <button id="download"><svg viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 15v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3"/></svg><span>Descargar MP4</span></button>
+</main>
+<footer>Media Downloader <b>·</b> por Mystycale</footer>
+</body>
+</html>

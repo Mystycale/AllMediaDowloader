@@ -1,0 +1,64 @@
+* {box-sizing:border-box}
+:root {--red:#e32229;--ink:#19191b;--line:#363639;color:var(--ink);background:#f6f6f8;font:14px Arial,sans-serif}
+body {width:424px;margin:0;font:14px/1.15 Arial,sans-serif}
+h1,h2 {margin:0;text-transform:uppercase}
+h1 {letter-spacing:-1px;font-size:26px;line-height:1.1;font-weight:900}
+h2 {font-size:13px;letter-spacing:.12px;margin-bottom:10px}
+svg {height:18px;width:18px;fill:currentColor}
+header,.browsers,.browsers span,button,.line,form {display:flex;align-items:center}
+header {justify-content:center;background:white;border-bottom:2px solid var(--line);padding:13px 8px;gap:15px}
+.browsers {gap:8px;margin-top:7px}
+.browsers span {font-size:12px;gap:4px;border:1px solid #626267;border-radius:5px;padding:3px 8px}
+.browsers svg {width:14px;height:14px}
+main {padding:13px 18px 10px}
+button {border:0;background:none;justify-content:center;gap:7px;cursor:pointer;font:inherit;font-weight:600;color:inherit;padding:0;border-radius:7px}
+button:focus-visible {outline:3px solid #4379c7;outline-offset:1px}
+button:enabled:hover {background:#e9e9ed}
+button:disabled {cursor:default}
+[hidden] {display:none}
+form,section {border:1.5px solid var(--line);border-radius:11px;background:#fff;margin-bottom:11px}
+form {padding:5px;box-shadow:0 3px 7px #12122510}
+form:focus-within {box-shadow:0 0 0 2px #25252620}
+#url {min-width:0;flex:1;font:inherit;border:none;outline:none;padding:6px;background:none;color:inherit}
+#clear {width:24px;font-size:20px;margin-right:4px;color:#666}
+#fetch,#download,.switch button[aria-pressed=true] {background:var(--red);color:white}
+#fetch:enabled:hover,#download:enabled:hover,.switch button[aria-pressed=true]:enabled:hover {background:#c51a20}
+#fetch {font-size:13px;padding:10px 14px}
+section {padding:11px 13px}
+#sites,#quality,.switch {display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+#sites {gap:7px}
+#sites div {display:grid;place-items:center;gap:6px;font-size:11px;letter-spacing:-.2px;border:1px solid #78787d;border-radius:8px;padding:10px 0 7px;color:#09090a}
+#sites svg {width:28px;height:28px}
+#sites div.active {color:#ce161c;border-color:var(--red);background:#fff5f5;box-shadow:0 0 0 1px var(--red);font-weight:bold}
+.switch {background:#f6f6f8;border:1px solid #808086;border-radius:8px}
+.switch button {height:36px}
+.switch button[aria-pressed=true] {margin:-1px;height:38px;border-radius:8px}
+#quality {margin:10px -2px -3px;gap:4px}
+#quality button {flex-direction:column;padding:7px 0;gap:3px;font-size:15px;border:1px solid transparent}
+#quality small {font-size:12px;color:#57575e;font-weight:400}
+#quality [aria-pressed=true] {background:#fff2f2;border-color:#f4c5c6;color:#c6161e}
+#quality [aria-pressed=true] small {color:inherit}
+.save-choice {display:flex;align-items:center;gap:7px;font-size:13px;margin-top:10px;cursor:pointer}
+#ask {margin:0;width:15px;height:15px;accent-color:var(--red);cursor:inherit}
+#feedback {padding:1px 1px 12px;font-size:13px;color:#46464e}
+.line {gap:8px;height:21px}
+#message {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#feedback[data-state=error] {color:#b91720}
+#feedback[data-state=error] .line {height:auto;min-height:21px}
+#feedback[data-state=error] #message {white-space:normal}
+#feedback[data-state=done] {color:#0e6944}
+#percent {font-weight:bold;font-variant-numeric:tabular-nums}
+#cancel {color:#c31821;padding:3px 4px}
+progress {display:block;width:100%;height:6px;margin-top:7px;border:0;border-radius:8px;overflow:hidden;background:#e1e1e6;accent-color:var(--red)}
+progress::-webkit-progress-bar {background:#e1e1e6}
+progress::-webkit-progress-value {background:var(--red);border-radius:8px}
+progress::-moz-progress-bar {background:var(--red);border-radius:8px}
+progress:indeterminate {background:linear-gradient(to right,#e1e1e6 25%,#e32229 50%,#e1e1e6 75%);background-size:200% 100%;animation:busy 1.6s linear infinite}
+progress:indeterminate::-webkit-progress-bar {background:transparent}
+@keyframes busy {from{background-position:150%}to{background-position:-50%}}
+@media(prefers-reduced-motion:reduce){progress:indeterminate{animation:none}}
+#download {font-size:16px;width:100%;text-transform:uppercase;height:45px;border-radius:9px;box-shadow:0 3px 6px #a1131817}
+#download svg {width:21px;height:21px}
+#download:disabled,#fetch:disabled {opacity:.65}
+footer {text-align:center;font-size:12px;color:#56565d;padding:9px 0 10px;margin:0 18px;border-top:1px solid #cdced3}
+footer b {color:var(--red);margin:0 3px}

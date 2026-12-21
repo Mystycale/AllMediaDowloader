@@ -1,0 +1,7 @@
+.venv/
+asistente/*.json
+asistente/start.bat
+asistente/start.sh
+dist/
+__pycache__/
+*.pyc
