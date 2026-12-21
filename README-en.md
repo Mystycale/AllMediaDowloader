@@ -95,6 +95,8 @@ The helper prepares the file in your system’s temporary folder. It then transf
 
 ### Supported content
 
+You can paste a YouTube link directly from the address bar, even when playing a radio mix or playlist. The extension downloads only the selected video, from the beginning. Playlist links without a selected video are not supported.
+
 Quality depends on the source. For TikTok, the helper prefers playback streams without a watermark or an added outro. Watermarks embedded in the original video may remain. The extension does not support private videos, DRM-protected content, ongoing live streams, or links that require you to sign in.
 
 ## Troubleshooting

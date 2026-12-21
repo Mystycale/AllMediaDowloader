@@ -93,6 +93,8 @@ El asistente prepara el archivo en la carpeta temporal del sistema. Después lo 
 
 ### Compatibilidad del contenido
 
+Puedes pegar el enlace de YouTube directamente desde la barra del navegador, incluso si estás escuchando una radio o viendo una lista. La extensión descarga solo el vídeo seleccionado, completo desde el principio. Los enlaces a listas sin un vídeo seleccionado no son compatibles.
+
 La calidad depende de la fuente. En TikTok se priorizan las pistas de reproducción sin marca ni cierre añadido. Las marcas ya integradas en el vídeo pueden permanecer. Los vídeos privados, con DRM, los directos activos y los enlaces que requieren iniciar sesión quedan fuera del alcance de la extensión.
 
 ## Solución de problemas

@@ -1,5 +1,5 @@
 function detect(input) {
-  const value = input.trim();
+  const value = input.trim().replace(/\\&/g, "&");
   if (!value || value.length > 2048 || /[\s\\]/.test(value)) return null;
   let url;
   try {
@@ -11,10 +11,15 @@ function detect(input) {
   let platform;
   if (domain === "youtube.com" || domain === "youtu.be") {
     const id = domain === "youtu.be" ? path.split("/")[1] :
-      path === "/watch" ? url.searchParams.get("v") :
+      /^\/watch\/?$/.test(path) ? url.searchParams.get("v") :
       path.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1];
     if (!/^[\w-]{11}$/.test(id || "")) return null;
-    platform = path.startsWith("/shorts/") ? "Shorts" : "YouTube";
+    // A list parameter routes yt-dlp to the playlist extractor even in single-video mode.
+    const shorts = path.startsWith("/shorts/");
+    return {
+      platform: shorts ? "Shorts" : "YouTube",
+      url: shorts ? "https://www.youtube.com/shorts/" + id : "https://www.youtube.com/watch?v=" + id
+    };
   } else if ((domain === "tiktok.com" && /^\/(?:@[^/]+\/video\/\d+|t\/[\w-]+)/.test(path)) ||
     (["vm.tiktok.com", "vt.tiktok.com"].includes(domain) && /^\/[\w-]+/.test(path))) {
     platform = "TikTok";
@@ -25,8 +30,6 @@ function detect(input) {
   } else return null;
   // Mobile and bare TikTok links must reach the web extractor with www.
   if (domain === "tiktok.com" || domain === "instagram.com") url.hostname = "www." + domain;
-  if (domain === "youtu.be") url.hostname = domain;
-  if (domain === "youtube.com") url.hostname = "www.youtube.com";
   if (platform === "X") url.hostname = domain;
   url.protocol = "https:";
   url.hash = "";
