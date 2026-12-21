@@ -11,6 +11,8 @@ import subprocess
 import sys
 import venv
 
+from asistente.dependencies import resolve_tools
+
 ROOT = Path(__file__).resolve().parent
 WIN = sys.platform == "win32"
 REGISTRY = ("Microsoft\\Edge", "Google\\Chrome", "Mozilla")
@@ -86,6 +88,7 @@ def setup():
     parser = argparse.ArgumentParser()
     parser.add_argument("--uninstall", action="store_true", help="Desregistrar el asistente")
     parser.add_argument("--system", action="store_true", help="Usar este Python con dependencias ya instaladas")
+    parser.add_argument("--prepare-only", action="store_true", help="Preparar sin registrar el asistente")
     args = parser.parse_args()
     launcher = DEST / ("start.bat" if WIN else "start.sh")
     if args.uninstall:
@@ -96,17 +99,19 @@ def setup():
         sys.exit("Se necesita Windows o Linux.")
     if sys.version_info < (3, 10):
         sys.exit("Se necesita Python 3.10 o posterior.")
-    paths = {exe: shutil.which(exe) for exe in ("ffmpeg", "ffprobe", "node")}
-    if not all(paths.values()):
-        sys.exit("Instala FFmpeg con ffprobe y Node.js 24 y vuelve a ejecutar el instalador.")
+    print("[2/4] Comprobando Node.js, FFmpeg y FFprobe...", flush=True)
+    paths = resolve_tools()
+    print("[3/4] Preparando yt-dlp...", flush=True)
     python = Path(sys.executable)
     if not args.system:
         env = ROOT / ".venv"
         python = env / ("Scripts/python.exe" if WIN else "bin/python")
         if not python.exists():
             venv.create(env, with_pip=True)
-        subprocess.run([python, "-m", "pip", "install", "-U", "-r", ROOT / "requirements.txt"], check=True)
+        subprocess.run([python, "-m", "pip", "install", "--disable-pip-version-check", "-q",
+                        "-U", "-r", ROOT / "requirements.txt"], check=True)
     subprocess.run([python, "-c", "import yt_dlp, yt_dlp_ejs"], check=True)
+    print("[4/4] Preparando las extensiones...")
     build()
     DEST.mkdir(parents=True, exist_ok=True)
     (DEST / "config.json").write_text(json.dumps(paths), encoding="utf-8")
@@ -118,9 +123,19 @@ def setup():
     else:
         launcher.write_text("#!/bin/sh\nexec " + shlex.join([str(python), "-u", str(host)]) + "\n", encoding="utf-8")
         launcher.chmod(0o700)
+    if args.prepare_only:
+        print("Preparación completada sin registrar el asistente.")
+        return
     register(launcher)
-    print("Asistente registrado. El navegador controla la ubicación de las descargas.")
+    print("\nAsistente registrado. Para terminar, elige tu navegador:")
+    print("Edge     edge://extensions/      -> Cargar desempaquetado: dist/edge")
+    print("Chrome   chrome://extensions/    -> Cargar descomprimida: dist/chrome")
+    print("Firefox  about:debugging#/runtime/this-firefox -> Cargar complemento temporal: dist/firefox/manifest.json")
+    print("Conserva la carpeta del proyecto. Si ya cargaste la extensión, pulsa Recargar.")
 
 
 if __name__ == "__main__":
-    setup()
+    try:
+        setup()
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as error:
+        sys.exit(f"Error de instalación: {error}\nRevisa la conexión, los permisos y el espacio disponible.")

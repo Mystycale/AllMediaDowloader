@@ -8,47 +8,38 @@ Download MP4 videos and MP3 audio from YouTube, YouTube Shorts, TikTok, Instagra
 
 The installer and extension currently display messages in Spanish. This guide includes the Spanish labels so you can find the right controls.
 
-## 1. Prepare your computer
+## 1. Download from GitHub
 
-On GitHub, choose **Code → Download ZIP** and extract the archive, or clone the repository. Keep the project in a permanent location. Both the browser and the helper use that path.
-
-You’ll need Python 3.10 or later with pip and venv, Node.js 24 or later, and FFmpeg with FFprobe. Skip any tools you already have.
-
-### Windows
-
-Run the commands for the tools you need in PowerShell.
-
-```powershell
-winget install --id Python.Python.3.12 -e
-winget install --id OpenJS.NodeJS.LTS -e
-winget install --id Gyan.FFmpeg -e
-```
-
-Close PowerShell and open a new terminal in the folder containing `install.py`.
-
-### Linux
-
-On Debian or Ubuntu, install Python and FFmpeg.
-
-```bash
-sudo apt update
-sudo apt install python3 python3-venv python3-pip ffmpeg
-```
-
-Install [Node.js](https://nodejs.org/en/download) and check the version with `node --version`. Use your browser’s standard desktop package if possible. Snap and Flatpak packages may restrict communication with the helper.
+On GitHub, choose **Code → Download ZIP** and extract the entire archive. You can also clone the repository. Keep the folder in a permanent location where you have write access. The browser and the helper will keep using it after installation.
 
 ## 2. Run the installer
 
-Open a terminal in the folder containing `install.py`. Run **only the command for your system** from the same user account you use for browsing, without sudo.
+You’ll need an internet connection. Run the installer under your regular user account. One installer prepares all three browsers.
 
-| System | Command |
-| --- | --- |
-| Windows | `py -3 install.py` |
-| Linux | `python3 install.py` |
+### Windows 10 and 11
 
-The installer downloads yt-dlp into a local environment, registers the helper for your user account, and creates the folders for all three browsers. You’ll need an internet connection. Once you see **Asistente registrado** (Helper registered), continue with your browser below. Run the installer once per computer.
+Double-click **`Instalar-Windows.cmd`** in the extracted folder. Wait for **Asistente registrado** (Helper registered), then continue to step 3.
 
-**Upgrading from version 1.0?** After updating the project, run the installer again and reload Media Downloader in your browser’s extension manager. Grant the downloads permission if prompted. In Firefox, load the temporary add-on again.
+### Linux
+
+Open a terminal in the extracted folder and run this command without `sudo`.
+
+```bash
+bash Instalar-Linux.sh
+```
+
+When you see **Asistente registrado** (Helper registered), continue to step 3. Use your browser’s standard desktop package if possible. Snap and Flatpak packages may restrict communication with the helper.
+
+### What the installer does
+
+- Checks for Python 3.10 or later, Node.js 24 or later, and FFmpeg with FFprobe and the required encoders.
+- If Python with virtual environment support is missing, it sets up Python 3.12 using [uv](https://github.com/astral-sh/uv). It downloads portable builds of [Node.js](https://nodejs.org/) and [FFmpeg and FFprobe](https://github.com/yt-dlp/FFmpeg-Builds/releases) as needed.
+- Installs yt-dlp and its dependencies in `.venv`. The portable tools stay in `.tools`. A first-time installation may download several hundred MB.
+- Creates `dist/edge`, `dist/chrome`, and `dist/firefox` and registers the helper for your account. **You choose which browser to use** in step 3.
+
+Automatic downloads target x64 and ARM64 computers. Linux requires a modern distribution with glibc, Bash, tar, sha256sum, and curl or wget. Windows uses curl, tar, and PowerShell. The installers have been tested on x64.
+
+**To update**, get the latest project files and run the installer again. Reload the extension and grant the downloads permission if prompted. In Firefox, load the temporary add-on again.
 
 ## 3. Load the extension in your browser
 
@@ -109,10 +100,17 @@ Quality depends on the source. For TikTok, the helper prefers playback streams w
 ## Troubleshooting
 
 - **Missing folder or manifest.** Run step 2 and select the exact path listed in the table in step 3.
-- **No se pudo conectar (Could not connect).** Check that the complete project is still in place, including the `asistente` and `.venv` folders. If you moved the project, run the installer again from its new location and load the extension from the new path.
-- **Missing tools.** Open a new terminal and check that `node --version`, `ffmpeg -version`, and `ffprobe -version` work.
+- **No se pudo conectar (Could not connect).** Keep the complete project folder, including the hidden `.venv` folder and `.tools` if present. If you moved the project, install from a freshly extracted copy and select the new browser folder.
+- **A download or SHA256 verification failed.** Check your connection, available disk space, and access to GitHub, nodejs.org, and PyPI. Run the installer again. If your network blocks these downloads, you can also use compatible versions of Python, Node.js, and FFmpeg already installed on your system.
 - **A platform stopped working.** Run the installer again to update yt-dlp, then reload the extension in your browser.
 
 ## Uninstall
 
-Remove **Media Downloader** from your browser’s extension manager. If you no longer use it in any browser, run `py -3 install.py --uninstall` on Windows or `python3 install.py --uninstall` on Linux before deleting the project folder. Your downloaded files will remain in place.
+Remove **Media Downloader** from your browser’s extension manager. Once you’ve removed it from all browsers, open a terminal in the project folder and run the command for your system before deleting that folder.
+
+| System | Command |
+| --- | --- |
+| Windows (PowerShell) | `.\Instalar-Windows.cmd --uninstall` |
+| Linux | `bash Instalar-Linux.sh --uninstall` |
+
+This unregisters the helper for your account. Your downloaded media files stay in place.
