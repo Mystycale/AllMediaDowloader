@@ -32,7 +32,6 @@ function renderChoices() {
     };
     return button;
   }));
-  $("#download span").textContent = "Descargar " + format.toUpperCase();
 }
 
 function render() {
@@ -41,6 +40,8 @@ function render() {
     item.classList.toggle("active", item.dataset.site === site?.platform);
   }
   busy = state.status === "working";
+  const fromTab = state.tabAudio && format === "mp3";
+  $("#download span").textContent = fromTab ? "Extraer MP3 de esta pestaña" : "Descargar " + format.toUpperCase();
   $("#clear").hidden = busy || !input.value;
   $("#cancel").hidden = !busy;
   for (const e of document.querySelectorAll("input, button:not(#cancel)")) e.disabled = busy;
@@ -48,6 +49,7 @@ function render() {
   let message = state.text || (busy ? "Conectando…" : site ? site.platform + " · Listo para descargar" :
     input.value ? "Enlace no compatible. Pega la URL del vídeo." : "Pega un enlace para comenzar");
   if (done) message = "✓ Guardado · " + state.text;
+  if (fromTab) message += " Reproduce el vídeo en su pestaña. El audio se extrae desde el inicio en tiempo real.";
   if (state.status === "ready" && state.duration) {
     message = Math.floor(state.duration / 60) + ":" + String(Math.floor(state.duration % 60)).padStart(2, "0") + " · " + state.text;
   }
@@ -86,12 +88,13 @@ $("#clear").onclick = () => {
   input.focus();
 };
 $("#form").onsubmit = e => { e.preventDefault(); submit("fetch"); };
-$("#download").onclick = () => submit("download");
+$("#download").onclick = () => submit(state.tabAudio && format === "mp3" ? "tabAudio" : "download");
 $("#cancel").onclick = () => port.postMessage({action: "cancel"});
 for (const key of Object.keys(choices)) {
   $("#" + key).onclick = () => {
     format = key;
     renderChoices();
+    render();
   };
 }
 port.onMessage.addListener(next => {

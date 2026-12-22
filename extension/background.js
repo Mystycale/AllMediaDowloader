@@ -23,11 +23,13 @@ const saveError = {status: "error", text: "No se pudo guardar. Revisa las descar
 function finish(current, result) {
   if (job !== current) return;
   job = null;
+  current.player?.disconnect();
   if (current.saving) {
     // Allow the assistant to remove the temporary file before it exits.
     try { current.port.postMessage({action: "release"}); } catch { /* already closed */ }
   }
-  publish({request: current.request, ...result});
+  const retry = current.request.action === "tabAudio" && result.status === "error";
+  publish({request: current.request, tabAudio: retry, ...result});
 }
 
 async function checkDownload(current) {
@@ -76,6 +78,66 @@ async function save(current, file) {
   }
 }
 
+function playerError(current, text) {
+  if (job !== current) return;
+  current.port.postMessage({action: "cancel"});
+  finish(current, {status: "error", text});
+}
+
+async function connectPlayer(current) {
+  try {
+    const [tab] = await api.tabs.query({active: true, lastFocusedWindow: true});
+    if (job !== current) return;
+    const target = new URL(current.request.url);
+    const videoId = target.pathname.match(/^\/@[^/]+\/video\/(\d+)\/?$/)?.[1];
+    const active = new URL(tab.url);
+    if (target.hostname !== "www.tiktok.com" || !videoId ||
+        active.origin !== "https://www.tiktok.com" ||
+        active.pathname.match(/^\/@[^/]+\/video\/(\d+)\/?$/)?.[1] !== videoId) {
+      throw new Error();
+    }
+    current.tabId = tab.id;
+    current.videoId = videoId;
+    await api.scripting.executeScript({target: {tabId: tab.id}, files: ["tab-audio.js"]});
+    setTimeout(() => {
+      if (job === current && !current.player && !current.recorded) {
+        playerError(current, "No se pudo iniciar la extracción. Recarga la pestaña de TikTok.");
+      }
+    }, 5000);
+  } catch {
+    playerError(current, "Abre ese mismo vídeo en TikTok y pulsa la extensión desde esa pestaña.");
+  }
+}
+
+function attachPlayer(player) {
+  const current = job;
+  if (!current?.videoId || current.player || player.sender.tab?.id !== current.tabId ||
+      player.sender.frameId !== 0 || current.recorded) {
+    player.disconnect();
+    return;
+  }
+  current.player = player;
+  player.onDisconnect.addListener(() => {
+    if (!current.recorded) playerError(current, "Se cerró la pestaña antes de terminar el audio.");
+  });
+  player.onMessage.addListener(msg => {
+    if (job !== current || current.recorded) return;
+    if (msg.action === "error") {
+      playerError(current, msg.text);
+    } else if (msg.action === "audio") {
+      current.port.postMessage({action: "audio", data: msg.data});
+      publish({request: current.request, status: "working", text: "Extrayendo audio de TikTok…",
+               percent: msg.percent});
+    } else if (msg.action === "end") {
+      current.recorded = true;
+      current.port.postMessage({action: "end"});
+      player.disconnect();
+      current.player = null;
+    }
+  });
+  player.postMessage({videoId: current.videoId});
+}
+
 function start(request) {
   if (job) return;
   publish({request, status: "working"});
@@ -95,9 +157,11 @@ function start(request) {
       "El asistente se cerró. Vuelve a intentarlo."});
   });
   port.postMessage({...request, delivery: "browser"});
+  if (request.action === "tabAudio") connectPlayer(current);
 }
 
 api.runtime.onConnect.addListener(view => {
+  if (view.name === "tiktok-player") return attachPlayer(view);
   if (view.name !== "popup") return;
   views.add(view);
   view.onDisconnect.addListener(() => views.delete(view));
@@ -115,6 +179,9 @@ api.runtime.onConnect.addListener(view => {
       }
     } else if (message.action === "reset" && !job) {
       publish({status: "idle"});
+    } else if (message.action === "tabAudio" && state.tabAudio &&
+               message.url === state.request.url && message.format === "mp3") {
+      start(message);
     } else if (["fetch", "download"].includes(message.action)) {
       start(message);
     }

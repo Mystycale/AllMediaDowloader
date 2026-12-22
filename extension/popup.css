@@ -46,6 +46,8 @@ section {padding:11px 13px}
 #feedback[data-state=error] {color:#b91720}
 #feedback[data-state=error] .line {height:auto;min-height:21px}
 #feedback[data-state=error] #message {white-space:normal}
+body:has(#feedback[data-state=error]) footer {display:none}
+#feedback[data-state=error] progress {display:none}
 #feedback[data-state=done] {color:#0e6944}
 #percent {font-weight:bold;font-variant-numeric:tabular-nums}
 #cancel {color:#c31821;padding:3px 4px}

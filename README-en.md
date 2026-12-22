@@ -97,7 +97,18 @@ The helper prepares the file in your system’s temporary folder. It then transf
 
 You can paste a YouTube link directly from the address bar, even when playing a radio mix or playlist. The extension downloads only the selected video, from the beginning. Playlist links without a selected video are not supported.
 
-Quality depends on the source. For TikTok, the helper prefers playback streams without a watermark or an added outro. Watermarks embedded in the original video may remain. The extension does not support private videos, DRM-protected content, ongoing live streams, or links that require you to sign in.
+Quality depends on the source. For TikTok, the helper prefers playback streams without a watermark or an added outro. Watermarks embedded in the original video may remain. Direct downloads support public content only. Live streams and DRM-protected content are unsupported.
+
+### TikTok audio when access is restricted
+
+Public videos download without signing in. If TikTok requires an account to view a post, the helper cannot download it anonymously. If you have permission to save the audio and can already play the video in your browser, try these steps.
+
+1. Open the direct video link on TikTok and start playback.
+2. Open the extension from that tab, paste the URL from the address bar, and choose **Audio MP3**.
+3. Click **Descargar MP3** (Download MP3). If TikTok restricts access, the button changes to **Extraer MP3 de esta pestaña** (Extract MP3 from this tab). Click it to begin.
+4. Keep the tab open without pausing or skipping ahead. Extraction replays the video from the beginning in real time. You can cancel from the panel.
+
+The extension uses `activeTab` and `scripting` to capture only the matching video player's audio when you click the button. It does not read cookies or passwords or record your microphone or other tabs. Extraction is unavailable if the browser blocks access to the audio track. When upgrading to version 1.2, run the installer again and reload the extension.
 
 ## Troubleshooting
 

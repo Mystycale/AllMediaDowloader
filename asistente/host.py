@@ -1,4 +1,5 @@
 """Single-request native host. Only framed JSON may be written to stdout."""
+import base64
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import os
@@ -31,12 +32,12 @@ class UserError(Exception):
     pass
 
 
-def receive(stream):
+def receive(stream, limit=16384):
     header = stream.read(4)
     if not header:
         return None
     size, = struct.unpack("=I", header)
-    if not 0 < size <= 16384:
+    if not 0 < size <= limit:
         raise UserError("Solicitud demasiado larga.")
     return json.loads(stream.read(size))
 
@@ -48,7 +49,7 @@ def send(**payload):
 
 
 def validate(request):
-    if not isinstance(request, dict) or request.get("action") not in ("fetch", "download"):
+    if not isinstance(request, dict) or request.get("action") not in ("fetch", "download", "tabAudio"):
         raise UserError("Solicitud incorrecta.")
     url = request.get("url")
     if not isinstance(url, str) or len(url) > 2048 or re.search(r"[\s\\]", url):
@@ -59,6 +60,11 @@ def validate(request):
         raise UserError("Enlace no compatible.")
     if request.get("quality") not in QUALITIES.get(request.get("format"), ()):
         raise UserError("Formato o calidad incorrectos.")
+    if request["action"] == "tabAudio" and not (
+        domain == "tiktok.com" and request["format"] == "mp3"
+        and re.fullmatch(r"/@[^/]+/video/[0-9]+/?", parsed.path)
+    ):
+        raise UserError("Abre el enlace directo del vídeo de TikTok.")
     return domain
 
 
@@ -171,12 +177,52 @@ def hand_off(source, filename, cancel, emit):
         raise UserError("El navegador no confirmó el guardado a tiempo.")
 
 
+def read_tab_audio(stream, path):
+    """Read only the audio chunks recorded by the selected TikTok player."""
+    with path.open("wb") as output:
+        while True:
+            frame = receive(stream, limit=1024 * 1024)
+            if not isinstance(frame, dict) or frame.get("action") == "cancel":
+                raise UserError("Extracción cancelada.")
+            if frame.get("action") == "end" and output.tell():
+                return
+            if frame.get("action") != "audio" or not isinstance(frame.get("data"), str):
+                raise UserError("No se recibió audio del reproductor.")
+            block = base64.b64decode(frame["data"], validate=True)
+            if not output.tell() and not block.startswith((b"\x1aE\xdf\xa3", b"OggS")):
+                raise UserError("Formato de audio del reproductor no compatible.")
+            if output.tell() + len(block) > 128 * 1024 * 1024:
+                raise UserError("La pista de audio supera el límite de 128 MB.")
+            output.write(block)
+
+
+def listen_for_cancel(cancel):
+    def listen():
+        # Cancel, release after saving, or browser disconnect.
+        try:
+            os.read(sys.stdin.fileno(), 1)
+        finally:
+            cancel.set()
+    threading.Thread(target=listen, daemon=True).start()
+
+
 def run_job(request, cfg, cancel, emit=send):
     site = validate(request)
     fmt, quality = request["format"], request["quality"]
     fetch = request["action"] == "fetch"
     if not fetch and request.get("delivery") != "browser":
         raise UserError("Recarga Media Downloader y acepta el permiso de descargas.")
+    if request["action"] == "tabAudio":
+        with tempfile.TemporaryDirectory(prefix="media-downloader-") as directory:
+            source = Path(directory) / "player.audio"
+            read_tab_audio(sys.stdin.buffer, source)
+            listen_for_cancel(cancel)
+            result = source.with_suffix(".mp3")
+            convert(source, result, "mp3", quality, cfg, cancel, emit)
+            if not cancel.is_set():
+                video_id = urlsplit(request["url"]).path.rstrip("/").split("/")[-1]
+                hand_off(result, f"TikTok {video_id}.mp3", cancel, emit)
+        return
     last = 0
 
     def progress(event):
@@ -249,18 +295,20 @@ def main():
             return
         cancel = threading.Event()
 
-        def listen():
-            # Cancel, release after saving, or browser disconnect.
-            try:
-                os.read(sys.stdin.fileno(), 1)
-            finally:
-                cancel.set()
-
-        threading.Thread(target=listen, daemon=True).start()
+        if not isinstance(request, dict) or request.get("action") != "tabAudio":
+            listen_for_cancel(cancel)
         cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
         run_job(request, cfg, cancel)
     except DownloadError as exc:
         detail = str(exc).lower()
+        if validate(request) == "tiktok.com" and any(
+            term in detail for term in ("log in", "login", "sign in", "comfortable for some audiences")
+        ):
+            classified = "comfortable for some audiences" in detail
+            message = ("Este TikTok limita los espectadores." if classified
+                       else "TikTok no permite el acceso anónimo a este vídeo.")
+            send(status="error", text=message, tabAudio=True)
+            return
         if "requested format" in detail:
             message = "Sin versión de reproducción compatible para este formato."
         elif any(word in detail for word in ("login", "sign in", "private", "cookies")):
