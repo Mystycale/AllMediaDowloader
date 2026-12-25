@@ -80,11 +80,12 @@ async function save(current, file) {
 
 function playerError(current, text) {
   if (job !== current) return;
-  current.port.postMessage({action: "cancel"});
+  try { current.port.postMessage({action: "cancel"}); } catch { /* already closed */ }
   finish(current, {status: "error", text});
 }
 
 async function connectPlayer(current) {
+  publish({request: current.request, status: "working", text: "Buscando el vídeo en la pestaña…"});
   try {
     const [tab] = await api.tabs.query({active: true, lastFocusedWindow: true});
     if (job !== current) return;
@@ -100,41 +101,41 @@ async function connectPlayer(current) {
     current.videoId = videoId;
     await api.scripting.executeScript({target: {tabId: tab.id}, files: ["tab-audio.js"]});
     setTimeout(() => {
-      if (job === current && !current.player && !current.recorded) {
+      if (job === current && !current.player && !current.transferred) {
         playerError(current, "No se pudo iniciar la extracción. Recarga la pestaña de TikTok.");
       }
     }, 5000);
   } catch {
-    playerError(current, "Abre ese mismo vídeo en TikTok y pulsa la extensión desde esa pestaña.");
+    playerError(current, "Abre el vídeo en TikTok y pulsa la extensión en esa pestaña. Puedes dejarlo en pausa.");
   }
 }
 
 function attachPlayer(player) {
   const current = job;
   if (!current?.videoId || current.player || player.sender.tab?.id !== current.tabId ||
-      player.sender.frameId !== 0 || current.recorded) {
+      player.sender.frameId !== 0 || current.transferred) {
     player.disconnect();
     return;
   }
   current.player = player;
   player.onDisconnect.addListener(() => {
-    if (!current.recorded) playerError(current, "Se cerró la pestaña antes de terminar el audio.");
+    if (!current.transferred) playerError(current, "Se cerró la pestaña antes de descargar el vídeo.");
   });
   player.onMessage.addListener(msg => {
-    if (job !== current || current.recorded) return;
+    if (job !== current || current.transferred) return;
     if (msg.action === "error") {
       playerError(current, msg.text);
-    } else if (msg.action === "audio") {
-      current.port.postMessage({action: "audio", data: msg.data});
-      publish({request: current.request, status: "working", text: "Extrayendo audio de TikTok…",
-               percent: msg.percent});
+    } else if (msg.action === "chunk") {
+      current.port.postMessage({action: "chunk", data: msg.data, total: msg.total});
     } else if (msg.action === "end") {
-      current.recorded = true;
+      current.transferred = true;
       current.port.postMessage({action: "end"});
       player.disconnect();
       current.player = null;
+      publish({request: current.request, status: "working", text: "Preparando el audio…"});
     }
   });
+  publish({request: current.request, status: "working", text: "Descargando vídeo temporal…"});
   player.postMessage({videoId: current.videoId});
 }
 
@@ -145,7 +146,21 @@ function start(request) {
   const current = job = {request, port};
   port.onMessage.addListener(data => {
     if (job !== current) return;
-    if (data.status === "file") save(current, data);
+    if (data.status === "chunk" && current.player) {
+      // Only let the tab send more bytes once the helper has written the previous block.
+      current.player.postMessage({action: "next"});
+      const now = Date.now();
+      if (now - (current.lastProgress || 0) < 200) return;
+      current.lastProgress = now;
+      const mb = (data.received / 1048576).toFixed(1);
+      publish({request, status: "working", text: `Descargando vídeo · ${mb} MB`,
+               percent: data.total ? Math.min(99, Math.floor(100 * data.received / data.total)) : null});
+    } else if (data.status === "error" && data.tabAudio && request.action === "download" &&
+               request.format === "mp3") {
+      // Retry once, only when the user has requested the MP3, never on Analyze.
+      job = null;
+      start({...request, action: "tabAudio"});
+    } else if (data.status === "file") save(current, data);
     else if (data.status === "working") publish({request, ...data});
     else finish(current, data);
   });

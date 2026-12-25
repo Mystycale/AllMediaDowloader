@@ -30,7 +30,7 @@ HOST = "io.github.mystycale.allmedia"
 def build():
     for target in ("edge", "chrome", "firefox"):
         manifest = {
-            "manifest_version": 3, "name": "Media Downloader", "version": "1.2.0",
+            "manifest_version": 3, "name": "Media Downloader", "version": "1.3.0",
             "description": "Descarga vídeos MP4 o audio MP3 de YouTube, TikTok, Instagram y X con el asistente local de Mystycale.",
             "permissions": ["nativeMessaging", "storage", "downloads", "activeTab", "scripting"],
             "icons": {"128": "icon.png"},

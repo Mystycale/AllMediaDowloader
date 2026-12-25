@@ -97,16 +97,17 @@ Puedes pegar el enlace de YouTube directamente desde la barra del navegador, inc
 
 La calidad depende de la fuente. En TikTok se priorizan las pistas de reproducción sin marca ni cierre añadido. Las marcas ya integradas en el vídeo pueden permanecer. La descarga directa solo admite contenido público. Los directos activos y el contenido con DRM no son compatibles.
 
-### Audio de TikTok cuando se limita el acceso
+### Audio de TikTok sin reproducir el vídeo
 
-Los vídeos públicos se descargan sin iniciar sesión. Si TikTok exige una cuenta para ver la publicación, el asistente no puede descargarla de forma anónima. Si tienes permiso para guardar el audio y ya puedes reproducir el vídeo en tu navegador, prueba lo siguiente.
+Pega el enlace, elige **Audio MP3** y pulsa **Descargar MP3**. El asistente intenta descargar el vídeo directamente. Lo convierte con FFmpeg y borra el vídeo temporal antes de pedir al navegador que guarde el MP3. Puedes cerrar el panel mientras trabaja.
 
-1. Abre el enlace directo del vídeo en TikTok y pulsa reproducir.
-2. Abre la extensión desde esa pestaña, pega la dirección de la barra del navegador y selecciona **Audio MP3**.
-3. Pulsa **Descargar MP3**. Si TikTok limita el acceso, el botón cambia a **Extraer MP3 de esta pestaña**. Púlsalo para empezar.
-4. Mantén la pestaña abierta sin pausar ni adelantar. La extracción reproduce el vídeo desde el inicio y dura lo mismo que el vídeo. Puedes cancelar desde el panel.
+Si TikTok limita la descarga directa y tienes acceso al vídeo, abre el enlace en TikTok. Puedes dejarlo **en pausa**.
 
-La extensión utiliza `activeTab` y `scripting` para obtener únicamente el audio del reproductor del enlace indicado cuando pulsas el botón. No lee cookies ni contraseñas, ni graba el micrófono o el sonido de otras pestañas. Si el navegador no permite capturar la pista, la extracción no estará disponible. Al actualizar a la versión 1.2, vuelve a ejecutar el instalador y recarga la extensión.
+1. Abre la extensión desde esa pestaña y usa el enlace directo de la barra del navegador.
+2. Pulsa **Descargar MP3** o **Descargar MP3 desde la pestaña**. Si la descarga directa falla por restricciones de acceso, la extensión intenta obtener el MP4 de esa misma publicación.
+3. Puedes cambiar de pestaña. Mantén el vídeo abierto hasta que aparezca **Convirtiendo a MP3**. Si cancelas, el asistente elimina los archivos temporales.
+
+La extensión usa `activeTab` y `scripting` para transferir el vídeo por bloques al asistente local, sin grabar la reproducción ni exportar cookies. Esta vía admite MP4 de hasta 512 MB y requiere que el navegador pueda leer el archivo. Si TikTok exige iniciar sesión o no ofrece un archivo accesible, la extensión respeta esa limitación.
 
 ## Solución de problemas
 

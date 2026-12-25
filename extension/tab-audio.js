@@ -1,132 +1,144 @@
-// Injected only after "Extraer MP3 de esta pestaña" on a matching TikTok page.
+// Only runs in the active tab for the requested TikTok post. Never control playback.
 (() => {
   const port = (globalThis.browser ?? chrome).runtime.connect({name: "tiktok-player"});
-  const listeners = new AbortController();
-  let video, stream, recorder, timer, original;
-  let closed = false;
-  let queue = Promise.resolve();
+  const controller = new AbortController();
+  const {signal} = controller;
+  let acknowledge, timeout;
 
-  function cleanUp() {
-    if (closed) return;
-    closed = true;
-    listeners.abort();
-    clearInterval(timer);
-    if (recorder?.state === "recording") recorder.stop();
-    for (const track of stream?.getTracks() ?? []) track.stop();
-    if (original && video.currentSrc === original.src) {
-      video.loop = original.loop;
-      video.playbackRate = original.rate;
-      video.currentTime = original.time;
-      if (original.paused) video.pause();
-      else video.play().catch(() => {});
-    }
+  function stop() {
+    clearTimeout(timeout);
+    controller.abort();
+    acknowledge?.();
   }
 
   function fail(text) {
-    if (closed) return;
+    if (signal.aborted) return;
     port.postMessage({action: "error", text});
-    cleanUp();
+    stop();
   }
 
-  function toBase64(blob) {
-    return new Promise((resolve, reject) => {
+  function resetTimeout() {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => fail("Se interrumpió la descarga de TikTok. Vuelve a intentarlo."), 30000);
+  }
+
+  function sources(videoId) {
+    const videos = [...document.querySelectorAll("video")].filter(video => {
+      const r = video.getBoundingClientRect();
+      return r.width && r.height && r.bottom > 0 && r.top < innerHeight &&
+        r.right > 0 && r.left < innerWidth && getComputedStyle(video).visibility === "visible";
+    });
+    if (videos.some(v => v.mediaKeys)) return [];
+    const urls = new Set();
+    function add(value, limit = 7) {
+      if (urls.size >= limit || !value || typeof value !== "string") return;
+      let url;
+      try { url = new URL(value, location.href); } catch { return; }
+      if (url.protocol === "blob:" && url.origin === location.origin) urls.add(url.href);
+      if (url.protocol === "https:" && !url.username && !url.password && !url.port &&
+          /(^|\.)(tiktok|tiktokv|tiktokcdn|tiktokcdn-us|tiktokcdn-eu)\.com$/.test(url.hostname) &&
+          !url.pathname.endsWith("/media-video-hvc1/")) urls.add(url.href);
+    }
+    // A MediaSource blob is not a downloadable file. Use the matching post's MP4
+    // links when available, never the separate music track or a recommendation.
+    function json(id) {
+      try { return JSON.parse(document.getElementById(id)?.textContent || "null"); }
+      catch { return null; }
+    }
+    const scope = json("__UNIVERSAL_DATA_FOR_REHYDRATION__")?.__DEFAULT_SCOPE__;
+    const item = scope?.["webapp.video-detail"]?.itemInfo?.itemStruct;
+    // Single-page navigation can leave the previous post and currentSrc in the DOM.
+    if (item && (item.id !== videoId || !item.video)) return [];
+    const video = item?.video ?? json("SIGI_STATE")?.ItemModule?.[videoId]?.video;
+    for (const link of [video?.playAddr].flat()) add(link?.src ?? link);
+    if (videos.length === 1) {
+      const [player] = videos;
+      if (player.hasAttribute("src")) add(player.src);
+      for (const source of player.querySelectorAll("source")) add(source.src);
+    }
+    for (const rate of video?.bitrateInfo ?? []) {
+      for (const url of rate.PlayAddr?.UrlList ?? []) add(url);
+    }
+    add(video?.downloadAddr ?? video?.download?.url, 8);
+    return [...urls];
+  }
+
+  async function sendBlock(bytes, total) {
+    // Base64 is required by Chromium's JSON ports. Keep a single block in flight.
+    const data = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result.split(",")[1]);
       reader.onerror = reject;
-      reader.readAsDataURL(blob);
+      reader.readAsDataURL(new Blob([bytes]));
+    });
+    if (signal.aborted) return;
+    await new Promise(resolve => {
+      acknowledge = resolve;
+      port.postMessage({action: "chunk", data, total});
     });
   }
 
-  port.onDisconnect.addListener(cleanUp);
-  port.onMessage.addListener(async ({videoId}) => {
+  async function download(videoId) {
     const matches = () => location.origin === "https://www.tiktok.com" &&
       location.pathname.match(/^\/@[^/]+\/video\/(\d+)\/?$/)?.[1] === videoId;
-    const visible = [...document.querySelectorAll("video")].filter(v => {
-      const r = v.getBoundingClientRect();
-      return v.readyState >= 2 && v.currentSrc && !v.mediaKeys && Number.isFinite(v.duration) &&
-        v.duration > 0 && r.width > 0 && r.height > 0 &&
-        getComputedStyle(v).visibility === "visible" &&
-        r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
-    });
-    const playing = visible.filter(v => !v.paused);
-    video = playing.length === 1 ? playing[0] : visible.length === 1 ? visible[0] : null;
-    if (!matches() || !video) return fail("No se encontró un único vídeo visible y reproducible.");
-    const unsupported = "El navegador no permite obtener el audio de este reproductor.";
-    try {
-      const mimeType = ["audio/webm;codecs=opus", "audio/ogg;codecs=opus"]
-        .find(type => MediaRecorder.isTypeSupported(type));
-      const capture = video.captureStream ?? video.mozCaptureStream;
-      if (!mimeType || !capture) return fail(unsupported);
-      const duration = video.duration;
-      original = {loop: video.loop, rate: video.playbackRate, time: video.currentTime,
-                  paused: video.paused, src: video.currentSrc};
-      video.pause();
-      video.loop = false;
-      video.playbackRate = 1;
-      video.currentTime = 0;
-      if (video.seeking) await new Promise((resolve, reject) => {
-        const timeout = setTimeout(reject, 10000);
-        video.addEventListener("seeked", () => { clearTimeout(timeout); resolve(); }, {once: true});
-      });
-      if (closed) return;
-      if (!matches() || video.currentSrc !== original.src) return fail("Cambió el vídeo.");
-      stream = capture.call(video);
-      const [audio] = stream.getAudioTracks();
-      if (!audio) return fail(unsupported);
-      recorder = new MediaRecorder(new MediaStream([audio]), {mimeType, audioBitsPerSecond: 320000});
-      // TikTok may immediately rewind the player, even with video.loop disabled.
-      let completed = false;
-      let lastTime = 0;
-      function complete() {
-        completed = true;
-        if (recorder.state === "recording") recorder.stop();
+    if (!matches()) return fail("Abre la pestaña del vídeo solicitado.");
+    resetTimeout();
+    const buffer = new Uint8Array(192 * 1024);
+    candidates: for (const url of sources(videoId)) {
+      if (signal.aborted) return;
+      if (!matches()) return fail("Cambió el vídeo de la pestaña.");
+      let response;
+      try {
+        response = await fetch(url, {signal, redirect: "error", credentials: "same-origin", cache: "no-store"});
+      } catch { continue; }
+      if (response.status !== 200 || !response.body ||
+          /text\/|json|mpegurl/i.test(response.headers.get("content-type") || "")) {
+        await response.body?.cancel();
+        continue;
       }
-      video.addEventListener("ended", complete, {signal: listeners.signal});
-      video.addEventListener("seeking", () => {
-        if (video.currentTime < 0.5 && lastTime > duration - 0.6) complete();
-      }, {signal: listeners.signal});
-      recorder.ondataavailable = event => {
-        if (closed || !event.data.size) return;
-        const percent = completed ? 99 : Math.min(99, Math.floor(100 * video.currentTime / duration));
-        queue = queue.then(async () => {
-          // Keep each native message well below 1 MiB, including base64 overhead.
-          for (let i = 0; i < event.data.size && !closed; i += 262144) {
-            const data = await toBase64(event.data.slice(i, i + 262144));
-            if (!closed) port.postMessage({action: "audio", data, percent});
+      const total = Number(response.headers.get("content-length")) || 0;
+      const reader = response.body.getReader();
+      let used = 0, sent = false;
+      while (!signal.aborted) {
+        const {value, done} = await reader.read();
+        if (!matches()) return fail("Cambió el vídeo de la pestaña.");
+        if (done && !sent && used < 12) continue candidates;
+        if (done) break;
+        resetTimeout();
+        for (let i = 0; i < value.length && !signal.aborted;) {
+          const size = Math.min(buffer.length - used, value.length - i);
+          buffer.set(value.subarray(i, i + size), used);
+          used += size;
+          i += size;
+          // Some expired media links return a 200 with a non-video body.
+          if (!sent && used >= 12 && String.fromCharCode(...buffer.subarray(4, 8)) !== "ftyp") {
+            await reader.cancel();
+            continue candidates;
           }
-        }).catch(() => fail(unsupported));
-      };
-      recorder.onerror = () => fail(unsupported);
-      recorder.onstop = async () => {
-        await queue;
-        if (closed) return;
-        if (!matches() || (!completed && Math.max(lastTime, video.currentTime) + 0.4 < duration)) {
-          return fail("La reproducción se interrumpió.");
+          if (used === buffer.length) {
+            await sendBlock(buffer, total);
+            sent = true;
+            used = 0;
+          }
         }
-        port.postMessage({action: "end"});
-        cleanUp();
-      };
-      recorder.start(1000);
-      let lastChange = Date.now();
-      timer = setInterval(() => {
-        if (closed || recorder.state !== "recording") return;
-        if (!matches() || !video.isConnected || video.currentSrc !== original.src) {
-          return fail("Cambió el vídeo durante la extracción.");
-        }
-        if (video.ended || (lastTime > duration - 0.6 && video.currentTime < 0.5)) return complete();
-        if (lastTime > duration - 0.6 && (video.paused || audio.muted)) return complete();
-        if (video.paused || video.playbackRate !== 1 || video.currentTime < lastTime - 0.3) {
-          return fail("La reproducción se interrumpió.");
-        }
-        if (video.currentTime > lastTime) lastChange = Date.now();
-        if (Date.now() - lastChange > 15000 || (audio.muted && video.currentTime > 1)) {
-          return fail(unsupported);
-        }
-        lastTime = video.currentTime;
-      }, 250);
-      await video.play();
-    } catch {
-      fail(unsupported);
+      }
+      if (signal.aborted) return;
+      if (used) await sendBlock(buffer.subarray(0, used), total);
+      if (!matches()) return fail("Cambió el vídeo de la pestaña.");
+      if (!signal.aborted) port.postMessage({action: "end"});
+      stop();
+      return;
+    }
+    fail("TikTok no ofrece un MP4 accesible en esta pestaña. Comprueba el acceso al vídeo y recarga la página.");
+  }
+
+  port.onDisconnect.addListener(stop);
+  port.onMessage.addListener(message => {
+    if (message.action === "next") {
+      acknowledge?.();
+      acknowledge = null;
+    } else if (message.videoId) {
+      download(message.videoId).catch(() => fail("No se pudo descargar el vídeo de la pestaña."));
     }
   });
 })();

@@ -99,16 +99,17 @@ You can paste a YouTube link directly from the address bar, even when playing a 
 
 Quality depends on the source. For TikTok, the helper prefers playback streams without a watermark or an added outro. Watermarks embedded in the original video may remain. Direct downloads support public content only. Live streams and DRM-protected content are unsupported.
 
-### TikTok audio when access is restricted
+### TikTok audio without playback
 
-Public videos download without signing in. If TikTok requires an account to view a post, the helper cannot download it anonymously. If you have permission to save the audio and can already play the video in your browser, try these steps.
+Paste the link, choose **Audio MP3**, and click **Descargar MP3**. The helper first tries a direct download. It converts the video with FFmpeg and deletes the temporary video before asking the browser to save the MP3. You can close the extension panel while it works.
 
-1. Open the direct video link on TikTok and start playback.
-2. Open the extension from that tab, paste the URL from the address bar, and choose **Audio MP3**.
-3. Click **Descargar MP3** (Download MP3). If TikTok restricts access, the button changes to **Extraer MP3 de esta pestaña** (Extract MP3 from this tab). Click it to begin.
-4. Keep the tab open without pausing or skipping ahead. Extraction replays the video from the beginning in real time. You can cancel from the panel.
+If TikTok restricts the direct download and you have access to the video, open the post on TikTok. You can leave the video **paused**.
 
-The extension uses `activeTab` and `scripting` to capture only the matching video player's audio when you click the button. It does not read cookies or passwords or record your microphone or other tabs. Extraction is unavailable if the browser blocks access to the audio track. When upgrading to version 1.2, run the installer again and reload the extension.
+1. Open the extension from that tab and use the direct link from the address bar.
+2. Click **Descargar MP3** or **Descargar MP3 desde la pestaña** (Download MP3 from this tab). If access restrictions prevent a direct download, the extension tries to retrieve the MP4 from that same post.
+3. You can switch tabs. Keep the post open until **Convirtiendo a MP3** (Converting to MP3) appears. If you cancel, the helper deletes the temporary files.
+
+The extension uses `activeTab` and `scripting` to transfer the video to the local helper in chunks without recording playback or exporting cookies. This method supports MP4 files up to 512 MB and requires the browser to have read access to the file. If TikTok requires sign-in or does not provide an accessible file, those restrictions still apply.
 
 ## Troubleshooting
 

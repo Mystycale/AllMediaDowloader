@@ -41,7 +41,7 @@ function render() {
   }
   busy = state.status === "working";
   const fromTab = state.tabAudio && format === "mp3";
-  $("#download span").textContent = fromTab ? "Extraer MP3 de esta pestaña" : "Descargar " + format.toUpperCase();
+  $("#download span").textContent = fromTab ? "Descargar MP3 desde la pestaña" : "Descargar " + format.toUpperCase();
   $("#clear").hidden = busy || !input.value;
   $("#cancel").hidden = !busy;
   for (const e of document.querySelectorAll("input, button:not(#cancel)")) e.disabled = busy;
@@ -49,7 +49,9 @@ function render() {
   let message = state.text || (busy ? "Conectando…" : site ? site.platform + " · Listo para descargar" :
     input.value ? "Enlace no compatible. Pega la URL del vídeo." : "Pega un enlace para comenzar");
   if (done) message = "✓ Guardado · " + state.text;
-  if (fromTab) message += " Reproduce el vídeo en su pestaña. El audio se extrae desde el inicio en tiempo real.";
+  if (fromTab && state.request?.action !== "tabAudio") {
+    message += " Abre la extensión en la pestaña del vídeo. Puedes dejarlo en pausa.";
+  }
   if (state.status === "ready" && state.duration) {
     message = Math.floor(state.duration / 60) + ":" + String(Math.floor(state.duration % 60)).padStart(2, "0") + " · " + state.text;
   }

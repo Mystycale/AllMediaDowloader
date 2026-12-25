@@ -68,20 +68,22 @@ def validate(request):
     return domain
 
 
-def probe(path, cfg):
+def probe(path, cfg, input_options=()):
     result = subprocess.run([cfg["ffprobe"], "-v", "error", "-show_streams", "-show_format",
-                             "-of", "json", path], stdin=subprocess.DEVNULL, capture_output=True,
-                            creationflags=CREATE_FLAGS, check=True, timeout=45)
+                             "-of", "json", *input_options, path], stdin=subprocess.DEVNULL,
+                            capture_output=True, creationflags=CREATE_FLAGS, timeout=45)
+    if result.returncode:
+        raise UserError("No se pudo leer el archivo multimedia. Puede estar dañado o incompleto.")
     return json.loads(result.stdout)
 
 
-def convert(source, output, fmt, quality, cfg, cancel, emit):
-    meta = probe(source, cfg)
+def convert(source, output, fmt, quality, cfg, cancel, emit, *, input_options=()):
+    meta = probe(source, cfg, input_options)
     video = next((s for s in meta["streams"] if s["codec_type"] == "video"
                   and not s["disposition"]["attached_pic"]), None)
     audio = next((s for s in meta["streams"] if s["codec_type"] == "audio"), None)
     duration = float(meta["format"].get("duration") or 0)
-    args = [cfg["ffmpeg"], "-nostdin", "-loglevel", "error", "-progress", "pipe:1", "-i", source]
+    args = [cfg["ffmpeg"], "-nostdin", "-loglevel", "error", "-progress", "pipe:1", *input_options, "-i", source]
     if fmt == "mp3":
         if not audio:
             raise UserError("Este vídeo no tiene pista de audio.")
@@ -177,23 +179,35 @@ def hand_off(source, filename, cancel, emit):
         raise UserError("El navegador no confirmó el guardado a tiempo.")
 
 
-def read_tab_audio(stream, path):
-    """Read only the audio chunks recorded by the selected TikTok player."""
+def read_tab_video(stream, path, emit):
+    """Receive an MP4 from the matching tab, one acknowledged block at a time."""
+    limit = 512 * 1024 * 1024
+    total = 0
     with path.open("wb") as output:
         while True:
             frame = receive(stream, limit=1024 * 1024)
             if not isinstance(frame, dict) or frame.get("action") == "cancel":
                 raise UserError("Extracción cancelada.")
-            if frame.get("action") == "end" and output.tell():
+            if frame.get("action") == "end":
+                if not output.tell() or (total and output.tell() != total):
+                    raise UserError("La descarga del vídeo quedó incompleta.")
                 return
-            if frame.get("action") != "audio" or not isinstance(frame.get("data"), str):
-                raise UserError("No se recibió audio del reproductor.")
+            if frame.get("action") != "chunk" or not isinstance(frame.get("data"), str):
+                raise UserError("No se recibió el vídeo de la pestaña.")
             block = base64.b64decode(frame["data"], validate=True)
-            if not output.tell() and not block.startswith((b"\x1aE\xdf\xa3", b"OggS")):
-                raise UserError("Formato de audio del reproductor no compatible.")
-            if output.tell() + len(block) > 128 * 1024 * 1024:
-                raise UserError("La pista de audio supera el límite de 128 MB.")
+            if not output.tell():
+                total = frame.get("total", 0)
+                if type(total) is not int or total < 0:
+                    raise UserError("Tamaño de vídeo incorrecto.")
+                if len(block) < 12 or block[4:8] != b"ftyp":
+                    raise UserError("TikTok no entregó un vídeo MP4 compatible.")
+            size = output.tell() + len(block)
+            if max(total, size) > limit:
+                raise UserError("El vídeo de la pestaña supera el límite de 512 MB.")
+            if not block or (total and size > total):
+                raise UserError("Tamaño de vídeo incorrecto.")
             output.write(block)
+            emit(status="chunk", received=size, total=total)
 
 
 def listen_for_cancel(cancel):
@@ -214,11 +228,14 @@ def run_job(request, cfg, cancel, emit=send):
         raise UserError("Recarga Media Downloader y acepta el permiso de descargas.")
     if request["action"] == "tabAudio":
         with tempfile.TemporaryDirectory(prefix="media-downloader-") as directory:
-            source = Path(directory) / "player.audio"
-            read_tab_audio(sys.stdin.buffer, source)
+            source = Path(directory) / "player.mp4"
+            read_tab_video(sys.stdin.buffer, source, emit)
             listen_for_cancel(cancel)
             result = source.with_suffix(".mp3")
-            convert(source, result, "mp3", quality, cfg, cancel, emit)
+            # Treat browser bytes strictly as a local MP4, never a playlist or network input.
+            convert(source, result, "mp3", quality, cfg, cancel, emit,
+                    input_options=("-protocol_whitelist", "file", "-f", "mov"))
+            source.unlink()
             if not cancel.is_set():
                 video_id = urlsplit(request["url"]).path.rstrip("/").split("/")[-1]
                 hand_off(result, f"TikTok {video_id}.mp3", cancel, emit)
@@ -251,7 +268,8 @@ def run_job(request, cfg, cancel, emit=send):
         selector = "ba/b" if fmt == "mp3" else "bv*+ba/b/bv"
         if site == "tiktok.com":
             clean = "[format_id!^=download][format_note!*=?watermarked]"
-            selector = ("b" + clean + "/ba") if fmt == "mp3" else ("b" + clean + "/bv" + clean + "+ba")
+            # TikTok's standalone audio can be the backing track without the voice-over.
+            selector = ("b" + clean + "/b") if fmt == "mp3" else ("b" + clean + "/bv" + clean + "+ba")
         options = {
             "allowed_extractors": list(SITES[site]), "noplaylist": True, "playlistend": 1,
             "quiet": True, "no_warnings": True, "noprogress": True, "logtostderr": True,
@@ -280,6 +298,7 @@ def run_job(request, cfg, cancel, emit=send):
             raise UserError("No se pudo completar la descarga.")
         result = tmp / ("result." + fmt)
         convert(sources[0], result, fmt, quality, cfg, cancel, emit)
+        sources[0].unlink()
         if not cancel.is_set():
             hand_off(result, suggested_name(title, fmt), cancel, emit)
 
@@ -301,13 +320,14 @@ def main():
         run_job(request, cfg, cancel)
     except DownloadError as exc:
         detail = str(exc).lower()
-        if validate(request) == "tiktok.com" and any(
-            term in detail for term in ("log in", "login", "sign in", "comfortable for some audiences")
-        ):
-            classified = "comfortable for some audiences" in detail
-            message = ("Este TikTok limita los espectadores." if classified
-                       else "TikTok no permite el acceso anónimo a este vídeo.")
-            send(status="error", text=message, tabAudio=True)
+        if validate(request) == "tiktok.com" and any(term in detail for term in (
+            "log in", "login", "sign in", "comfortable for some audiences", "http error 403",
+            "requested format is not available",
+        )):
+            direct = bool(re.fullmatch(r"/@[^/]+/video/[0-9]+/?", urlsplit(request["url"]).path))
+            message = ("TikTok limita la descarga directa." if direct else
+                       "Abre el vídeo en TikTok y pega el enlace directo de la barra del navegador.")
+            send(status="error", text=message, tabAudio=direct)
             return
         if "requested format" in detail:
             message = "Sin versión de reproducción compatible para este formato."
